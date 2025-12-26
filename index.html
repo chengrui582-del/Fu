@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>抓重點神器（免 AI）</title>
+
+<link rel="manifest" href="manifest.json">
+
+<style>
+:root {
+  --bg: #f9fafb;
+  --text: #111;
+  --card: #fff;
+  --btn: #2563eb;
+}
+.dark {
+  --bg: #111827;
+  --text: #f9fafb;
+  --card: #1f2933;
+  --btn: #22c55e;
+}
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system;
+  background: var(--bg);
+  color: var(--text);
+  padding: 16px;
+}
+h1 { text-align: center; }
+textarea, input, button {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  font-size: 1rem;
+}
+button {
+  background: var(--btn);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+}
+.card {
+  background: var(--card);
+  padding: 12px;
+  margin-top: 12px;
+  border-radius: 8px;
+}
+mark { background: #fde68a; }
+.note { border-bottom: 1px solid #ccc; padding: 6px 0; }
+</style>
+</head>
+
+<body>
+<h1>🧠 抓重點神器</h1>
+
+<button onclick="toggleDark()">🌙 深色模式</button>
+
+<div class="card">
+  <label>📌 自訂關鍵字（逗號分隔）</label>
+  <input id="keywords" value="重要,關鍵,必須,因此,結論,目的">
+
+  <label>🔢 重點句數量：<span id="countLabel">5</span></label>
+  <input type="range" min="1" max="10" value="5" id="count">
+
+  <label>📄 貼上文章或 PDF 文字</label>
+  <textarea id="input" rows="6"></textarea>
+
+  <label>📎 上傳 PDF</label>
+  <input type="file" accept="application/pdf" onchange="loadPDF(this)">
+  
+  <button onclick="extract()">🚀 抓重點</button>
+</div>
+
+<div class="card" id="output"></div>
+
+<div class="card">
+  <h3>📝 我的筆記</h3>
+  <div id="notes"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+const count = document.getElementById("count");
+count.oninput = () => document.getElementById("countLabel").innerText = count.value;
+
+function toggleDark() {
+  document.body.classList.toggle("dark");
+  localStorage.setItem("dark", document.body.classList.contains("dark"));
+}
+if (localStorage.getItem("dark") === "true") toggleDark();
+
+function extract() {
+  const text = input.value;
+  const keywords = keywordsInput().map(k => k.trim()).filter(Boolean);
+  const limit = count.value;
+  const output = document.getElementById("output");
+  output.innerHTML = "";
+
+  const sentences = text.split(/。|！|？|\n/);
+  const scored = sentences.map(s => {
+    let score = 0;
+    keywords.forEach(k => { if (s.includes(k)) score++; });
+    score += s.length > 20 ? 1 : 0;
+    return { s, score };
+  });
+
+  const results = scored
+    .filter(i => i.score > 0)
+    .sort((a,b)=>b.score-a.score)
+    .slice(0, limit);
+
+  results.forEach(r => {
+    let line = r.s;
+    keywords.forEach(k => line = line.replaceAll(k, `<mark>${k}</mark>`));
+    output.innerHTML += `• ${line}<br><br>`;
+  });
+
+  saveNote(output.innerHTML);
+}
+
+function keywordsInput() {
+  return document.getElementById("keywords").value.split(",");
+}
+
+// 筆記儲存
+function saveNote(content) {
+  if (!content) return;
+  const notes = JSON.parse(localStorage.getItem("notes") || "[]");
+  notes.unshift(content);
+  localStorage.setItem("notes", JSON.stringify(notes));
+  renderNotes();
+}
+function renderNotes() {
+  const notes = JSON.parse(localStorage.getItem("notes") || "[]");
+  const box = document.getElementById("notes");
+  box.innerHTML = notes.map(n => `<div class="note">${n}</div>`).join("");
+}
+renderNotes();
+
+// PDF 處理
+async function loadPDF(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  let text = "";
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map(i => i.str).join(" ") + "\n";
+  }
+  document.getElementById("input").value = text;
+}
+</script>
+
+</body>
+</html>
